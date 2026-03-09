@@ -13,7 +13,15 @@ from pathlib import Path
 from typing import Callable, Any, cast
 
 from dotenv import load_dotenv
-import httpx
+
+# `httpx` is used for communicating with the Ollama API.  When running
+# unit tests in a minimal environment we may not have httpx installed,
+# so guard the import to avoid import-time errors.  The code that actually
+# uses httpx will raise a clear error if it is missing during runtime.
+try:
+    import httpx
+except ImportError:  # pragma: no cover
+    httpx = None
 
 # Load .env file from project root
 _env_path = Path(__file__).parent.parent.parent / ".env"

@@ -133,8 +133,15 @@ def print_workflow_header(console: Console, task: str) -> None:
     console.print()
 
 
-def print_workflow_summary(console: Console, agent, step_count: int) -> None:
-    """Print a summary of the workflow execution."""
+def print_workflow_summary(console: Console, agent, step_count: int, duration: float | None = None) -> None:
+    """Print a summary of the workflow execution.
+
+    Args:
+        console: Rich console used for printing.
+        agent: The agent instance whose token usage will be reported.
+        step_count: Number of steps taken during the workflow.
+        duration: Total elapsed time in seconds for the query, if available.
+    """
     usage = agent.token_usage
     
     # Create summary table
@@ -144,6 +151,8 @@ def print_workflow_summary(console: Console, agent, step_count: int) -> None:
     
     summary.add_row("Total Steps:", str(step_count))
     summary.add_row("API Calls:", str(usage.api_calls))
+    if duration is not None:
+        summary.add_row("⏱ Query Time:", f"{duration:.2f} seconds")
     summary.add_row("Documents Scanned:", str(usage.documents_scanned))
     summary.add_row("Documents Parsed:", str(usage.documents_parsed))
     summary.add_row("", "")
@@ -153,7 +162,8 @@ def print_workflow_summary(console: Console, agent, step_count: int) -> None:
     summary.add_row("", "")
 
     # Model info (local inference = free)
-    summary.add_row("Model:", "Qwen3 32B (Local via Ollama)")
+    model_name = getattr(agent, "_model_name", "<unknown>")
+    summary.add_row("Model:", f"{model_name} (Local via Ollama)")
     summary.add_row("Cost:", "$0.00 (Local inference)")
     
     console.print()
@@ -181,11 +191,19 @@ async def run_workflow(task: str, folder: str = ".") -> None:
     # Print header
     print_workflow_header(console, task)
 
+    # record start time for latency tracking
+    start_time = datetime.now()
+
     step_number = 0
     handler = workflow.run(
         start_event=InputEvent(task=task, folder=folder)
     )
     
+    # helper to update status with elapsed time
+    def update_with_elapsed(msg: str) -> None:
+        elapsed = (datetime.now() - start_time).total_seconds()
+        status.update(f"{msg} ({elapsed:.1f}s)")
+
     with console.status(status="[bold cyan]🔄 Analyzing task...") as status:
         async for event in handler.stream_events():
             if isinstance(event, ToolCallEvent):
@@ -194,27 +212,27 @@ async def run_workflow(task: str, folder: str = ".") -> None:
                 # Update status based on tool
                 icon = TOOL_ICONS.get(event.tool_name, "🔧")
                 if event.tool_name == "scan_folder":
-                    status.update(f"[bold cyan]{icon} Scanning documents in parallel...")
+                    update_with_elapsed(f"[bold cyan]{icon} Scanning documents in parallel...")
                 elif event.tool_name == "parse_file":
-                    status.update(f"[bold green]{icon} Reading document in detail...")
+                    update_with_elapsed(f"[bold green]{icon} Reading document in detail...")
                 elif event.tool_name == "preview_file":
-                    status.update(f"[bold cyan]{icon} Quick preview of document...")
+                    update_with_elapsed(f"[bold cyan]{icon} Quick preview of document...")
                 else:
-                    status.update(f"[bold yellow]{icon} Executing {event.tool_name}...")
+                    update_with_elapsed(f"[bold yellow]{icon} Executing {event.tool_name}...")
                 
                 # Print the detailed panel
                 panel = format_tool_panel(event, step_number)
                 console.print(panel)
                 console.print()
                 
-                status.update("[bold cyan]🔄 Processing results...")
+                update_with_elapsed("[bold cyan]🔄 Processing results...")
                 
             elif isinstance(event, GoDeeperEvent):
                 step_number += 1
                 panel = format_navigation_panel(event, step_number)
                 console.print(panel)
                 console.print()
-                status.update("[bold cyan]🔄 Exploring directory...")
+                update_with_elapsed("[bold cyan]🔄 Exploring directory...")
                 
             elif isinstance(event, AskHumanEvent):
                 status.stop()
@@ -237,11 +255,11 @@ async def run_workflow(task: str, folder: str = ".") -> None:
                 handler.ctx.send_event(HumanAnswerEvent(response=answer.strip()))
                 console.print()
                 status.start()
-                status.update("[bold cyan]🔄 Processing your response...")
+                update_with_elapsed("[bold cyan]🔄 Processing your response...")
         
         # Get final result
         result = await handler
-        status.update("[bold green]✨ Preparing final answer...")
+        update_with_elapsed("[bold green]✨ Preparing final answer...")
         await asyncio.sleep(0.1)
         status.stop()
     
@@ -267,7 +285,9 @@ async def run_workflow(task: str, folder: str = ".") -> None:
     
     # Print workflow summary
     agent = get_agent()
-    print_workflow_summary(console, agent, step_number)
+    end_time = datetime.now()
+    duration = (end_time - start_time).total_seconds()
+    print_workflow_summary(console, agent, step_number, duration)
 
 
 @app.command()

@@ -12,7 +12,15 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from docling.document_converter import DocumentConverter
+
+# DocumentConverter is part of Docling, a heavy dependency used for parsing
+# PDFs/Word/etc.  In minimal test environments we may not have Docling
+# installed, so guard the import and provide a clear error at runtime if
+# parsing is attempted without it.
+try:
+    from docling.document_converter import DocumentConverter
+except ImportError:  # pragma: no cover
+    DocumentConverter = None
 
 
 # =============================================================================
@@ -65,6 +73,8 @@ def _get_cached_or_parse(file_path: str) -> str:
     cache_key = f"{abs_path}:{os.path.getmtime(abs_path)}"
     
     if cache_key not in _DOCUMENT_CACHE:
+        if DocumentConverter is None:
+            raise RuntimeError("Docling is not installed; cannot parse documents")
         converter = DocumentConverter()
         result = converter.convert(file_path)
         _DOCUMENT_CACHE[cache_key] = result.document.export_to_markdown()

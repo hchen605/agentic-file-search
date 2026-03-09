@@ -12,6 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+
+# additional imports for logging summary
+from datetime import datetime
+from rich.console import Console
+from .main import print_workflow_summary
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -129,6 +134,8 @@ async def websocket_explore(websocket: WebSocket):
         # Run the workflow — pass the absolute folder path so the
         # workflow uses it directly instead of depending on os.chdir().
         step_number = 0
+        # track start time for summary logging
+        start_time = datetime.now()
         handler = workflow.run(
             start_event=InputEvent(task=task, folder=str(folder_path))
         )
@@ -178,8 +185,15 @@ async def websocket_explore(websocket: WebSocket):
         # Get final result
         result = await handler
         
-        # Get token usage
+        # compute duration and print summary on server terminal
+        end_time = datetime.now()
+        duration = (end_time - start_time).total_seconds()
         agent = get_agent()
+        try:
+            print_workflow_summary(Console(), agent, step_number, duration)
+        except Exception:
+            pass
+        # Get token usage
         usage = agent.token_usage
 
         await websocket.send_json({

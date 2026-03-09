@@ -82,7 +82,13 @@ The web UI provides:
 - Folder browser to select target directory
 - Real-time step-by-step execution log
 - Final answer with citations
-- Token usage statistics
+- Token usage statistics (the CLI and server summaries will now reflect
+the actual model specified by `MODEL_NAME` in your `.env`)
+
+While a query is processed via the UI, the server process also prints the
+**Workflow Summary** to its own terminal. This gives you the same detailed
+report (steps, token counts, model info, and total runtime) on the host side
+for debugging or logging purposes.
 
 ### CLI
 
@@ -93,6 +99,10 @@ uv run explore --task "What is the purchase price?" --folder ./data/test_acquisi
 # Multi-document query
 uv run explore --task "What are all the financial terms including adjustments and escrow?" --folder ./data/large_acquisition
 ```
+
+> The CLI now displays elapsed runtime alongside the status message while the
+> agent is running, allowing you to monitor latency in real time. The final
+> summary also includes a total **⏱ Query Time** row.
 
 ### Concurrent Benchmark
 
