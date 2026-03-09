@@ -90,6 +90,12 @@ While a query is processed via the UI, the server process also prints the
 report (steps, token counts, model info, and total runtime) on the host side
 for debugging or logging purposes.
 
+> **Pro tip:** you can pre‑warm the document cache when the server starts by
+> setting the `PREWARM_FOLDER` environment variable (defaults to
+> `data/test_acquisition`).  The server will walk that directory and parse all
+> supported files ahead of time, dramatically reducing latency for the first
+> query.
+
 ### CLI
 
 ```bash

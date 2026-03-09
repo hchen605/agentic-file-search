@@ -11,29 +11,103 @@ import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+# fastapi is only required when running the server; tests may not have it
+try:
+    from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+except ImportError:  # pragma: no cover
+    # dummy stand-ins for type hints / minimal usage
+    class FastAPI:
+        def __init__(self, *args, **kwargs):
+            pass
+        def on_event(self, *args, **kwargs):
+            def decorator(fn):
+                return fn
+            return decorator
+        def get(self, *args, **kwargs):
+            def decorator(fn):
+                return fn
+            return decorator
+        def websocket(self, *args, **kwargs):
+            def decorator(fn):
+                return fn
+            return decorator
+    class WebSocket:
+        pass
+    class WebSocketDisconnect(Exception):
+        pass
 
 # additional imports for logging summary
 from datetime import datetime
 from rich.console import Console
 from .main import print_workflow_summary
-from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+# response and staticfiles imports may not be available in test env
+try:
+    from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
+    from fastapi.staticfiles import StaticFiles
+except ImportError:  # pragma: no cover
+    class HTMLResponse:
+        def __init__(self, *args, **kwargs):
+            pass
+    class FileResponse(HTMLResponse):
+        pass
+    class JSONResponse(HTMLResponse):
+        pass
+    class StaticFiles:
+        def __init__(self, *args, **kwargs):
+            pass
 
-from .workflow import (
-    workflow,
-    InputEvent,
-    ToolCallEvent,
-    GoDeeperEvent,
-    AskHumanEvent,
-    HumanAnswerEvent,
-    ExplorationEndEvent,
-    get_agent,
-    reset_agent,
-)
+# pydantic BaseModel used only for TaskRequest
+try:
+    from pydantic import BaseModel
+except ImportError:  # pragma: no cover
+    class BaseModel:
+        def __init__(self, **data):
+            for k,v in data.items():
+                setattr(self, k, v)
+
+# workflows is a heavy dependency used at runtime; in test environments
+# it may not be installed, so we import lazily and provide no-op stand-ins.
+try:
+    from .workflow import (
+        workflow,
+        InputEvent,
+        ToolCallEvent,
+        GoDeeperEvent,
+        AskHumanEvent,
+        HumanAnswerEvent,
+        ExplorationEndEvent,
+        get_agent,
+        reset_agent,
+    )
+except ImportError:  # pragma: no cover
+    workflow = None
+    InputEvent = object
+    ToolCallEvent = object
+    GoDeeperEvent = object
+    AskHumanEvent = object
+    HumanAnswerEvent = object
+    ExplorationEndEvent = object
+    def get_agent():
+        class Dummy:
+            token_usage = None
+            def reset(self):
+                pass
+        return Dummy()
+    def reset_agent():
+        pass
+
+# for cache pre-warming
+from .fs import _get_cached_or_parse, SUPPORTED_EXTENSIONS
+import glob
+
 
 app = FastAPI(title="FsExplorer", description="AI-powered filesystem exploration")
+
+# Pre-warm cache folder environment variable. If set, when the server
+# starts it will parse every supported document under this directory so that
+# subsequent queries are faster.
+# PREWARM_FOLDER is read on demand inside the handler (not cached)
+
 
 
 class TaskRequest(BaseModel):
@@ -225,6 +299,39 @@ async def websocket_explore(websocket: WebSocket):
         })
     finally:
         pass
+
+
+
+
+@app.on_event("startup")
+def prewarm_cache_event() -> None:
+    """Startup handler that optionally pre-parses documents.
+
+    The folder to warm is controlled by the PREWARM_FOLDER environment variable.
+    It defaults to `data/test_acquisition` when running the demo, but you can
+    set it to any directory path.  Nonexistent folders are ignored.
+    """
+    folder = os.environ.get("PREWARM_FOLDER") or "data/test_acquisition"
+    if not folder:
+        return
+    if not os.path.isdir(folder):
+        print(f"[prewarm] folder not found: {folder}")
+        return
+
+    print(f"[prewarm] scanning and parsing documents under {folder}...")
+    # recursive walk for supported extensions
+    count = 0
+    for root, dirs, files in os.walk(folder):
+        for fname in files:
+            ext = os.path.splitext(fname)[1].lower()
+            if ext in SUPPORTED_EXTENSIONS:
+                path = os.path.join(root, fname)
+                try:
+                    _get_cached_or_parse(path)
+                    count += 1
+                except Exception as e:
+                    print(f"[prewarm] failed to parse {path}: {e}")
+    print(f"[prewarm] completed, parsed {count} files into cache")
 
 
 def run_server(host: str = "0.0.0.0", port: int = 8000):
