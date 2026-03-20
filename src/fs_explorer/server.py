@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from .agent import clear_index_context, set_index_context, set_search_flags
 from .embeddings import EmbeddingProvider
 from .exploration_trace import ExplorationTrace, extract_cited_sources
+from .interaction import InteractionService
 from .index_config import resolve_db_path
 from .indexing import IndexingPipeline
 from .indexing.metadata import auto_discover_profile
@@ -35,6 +36,7 @@ from .workflow import (
 app = FastAPI(title="FsExplorer", description="AI-powered filesystem exploration")
 
 _corpus_locks: dict[str, asyncio.Lock] = {}
+_interaction_service: InteractionService | None = None
 
 
 def _get_corpus_lock(folder: str) -> asyncio.Lock:
@@ -43,6 +45,13 @@ def _get_corpus_lock(folder: str) -> asyncio.Lock:
     if normalized not in _corpus_locks:
         _corpus_locks[normalized] = asyncio.Lock()
     return _corpus_locks[normalized]
+
+
+def _get_interaction_service() -> InteractionService:
+    global _interaction_service
+    if _interaction_service is None:
+        _interaction_service = InteractionService()
+    return _interaction_service
 
 
 class TaskRequest(BaseModel):
@@ -80,6 +89,29 @@ class SearchRequest(BaseModel):
     filters: str | None = None
     limit: int = 5
     db_path: str | None = None
+
+
+class InteractionRequest(BaseModel):
+    """Request model for learn/quiz interactions."""
+
+    folder: str
+    topic: str
+    mode: str
+    db_path: str | None = None
+    limit: int = 6
+
+
+class QuizAnswerRequest(BaseModel):
+    """Request model for a submitted quiz answer."""
+
+    session_id: str
+    answer: str
+
+
+class QuizNextRequest(BaseModel):
+    """Request model for requesting the next quiz question."""
+
+    session_id: str
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -313,6 +345,93 @@ async def search_index(request: SearchRequest):
                 for hit in hits
             ],
         }
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
+@app.post("/api/interaction/start")
+async def start_interaction(request: InteractionRequest):
+    """Start a learn or quiz interaction against indexed content."""
+    try:
+        folder_path = Path(request.folder).resolve()
+        if not folder_path.exists() or not folder_path.is_dir():
+            return JSONResponse(
+                {"error": f"Invalid folder: {request.folder}"}, status_code=400
+            )
+
+        service = _get_interaction_service()
+        mode = request.mode.strip().lower()
+        if mode == "learn":
+            guide = await asyncio.to_thread(
+                service.create_learning_guide,
+                folder=str(folder_path),
+                topic=request.topic,
+                db_path=request.db_path,
+                limit=request.limit,
+            )
+            return {
+                "mode": "learn",
+                "topic": request.topic,
+                "guide": guide.model_dump(),
+            }
+
+        if mode == "quiz":
+            session = await asyncio.to_thread(
+                service.start_quiz,
+                folder=str(folder_path),
+                topic=request.topic,
+                db_path=request.db_path,
+                limit=max(request.limit, 8),
+            )
+            question = session.current_question
+            if question is None:
+                raise RuntimeError("Failed to initialize quiz question.")
+            return {
+                "mode": "quiz",
+                "topic": request.topic,
+                "session_id": session.session_id,
+                "question": question.model_dump(),
+            }
+
+        return JSONResponse(
+            {"error": f"Unsupported interaction mode: {request.mode}"},
+            status_code=400,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
+@app.post("/api/interaction/answer")
+async def answer_quiz(request: QuizAnswerRequest):
+    """Grade a quiz answer."""
+    try:
+        service = _get_interaction_service()
+        evaluation = await asyncio.to_thread(
+            service.submit_quiz_answer,
+            session_id=request.session_id,
+            answer=request.answer,
+        )
+        return evaluation.model_dump()
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
+@app.post("/api/interaction/next")
+async def next_quiz_question(request: QuizNextRequest):
+    """Generate the next quiz question for an active session."""
+    try:
+        service = _get_interaction_service()
+        question = await asyncio.to_thread(
+            service.next_quiz_question,
+            session_id=request.session_id,
+        )
+        return question.model_dump()
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=500)
 

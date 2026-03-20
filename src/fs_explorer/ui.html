@@ -296,6 +296,52 @@
             display: none;
         }
 
+        .interaction-mode-section {
+            margin-top: 14px;
+            display: grid;
+            gap: 8px;
+        }
+
+        .interaction-mode-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: var(--ink-muted);
+        }
+
+        .interaction-mode-options {
+            display: flex;
+            gap: 0;
+            border: 1px solid var(--border);
+            flex-wrap: wrap;
+        }
+
+        .interaction-mode-options label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            padding: 7px 14px;
+            font-size: 12px;
+            color: var(--ink-light);
+            cursor: pointer;
+            border-right: 1px solid var(--border);
+            transition: all 0.15s;
+            user-select: none;
+        }
+
+        .interaction-mode-options label:last-child {
+            border-right: none;
+        }
+
+        .interaction-mode-options label:has(input:checked) {
+            background: var(--ink);
+            color: var(--bg);
+        }
+
+        .interaction-mode-options input[type="radio"] {
+            display: none;
+        }
+
         /* Indexing Modal */
         .indexing-modal {
             max-width: 620px;
@@ -599,6 +645,109 @@
         .result-text {
             font-size: 15px;
             white-space: pre-wrap;
+        }
+
+        .learn-card,
+        .quiz-card {
+            display: grid;
+            gap: 18px;
+        }
+
+        .learn-card h3,
+        .quiz-card h3 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .learn-block,
+        .quiz-block {
+            display: grid;
+            gap: 8px;
+        }
+
+        .learn-block-title,
+        .quiz-block-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: var(--ink-muted);
+        }
+
+        .learn-list,
+        .source-list {
+            margin: 0;
+            padding-left: 18px;
+            display: grid;
+            gap: 6px;
+        }
+
+        .quiz-question {
+            font-size: 17px;
+            line-height: 1.6;
+        }
+
+        .quiz-meta {
+            font-size: 12px;
+            color: var(--ink-light);
+        }
+
+        .quiz-feedback {
+            padding: 14px;
+            border: 1px solid var(--border);
+            background: var(--bg-alt);
+            display: grid;
+            gap: 8px;
+        }
+
+        .quiz-feedback.correct {
+            border-color: #2f7d4f;
+            background: rgba(47, 125, 79, 0.08);
+        }
+
+        .quiz-feedback.partial {
+            border-color: #b08222;
+            background: rgba(176, 130, 34, 0.08);
+        }
+
+        .quiz-feedback.incorrect {
+            border-color: var(--accent);
+            background: rgba(211, 78, 51, 0.08);
+        }
+
+        .interaction-panel {
+            margin-top: 18px;
+            padding-top: 18px;
+            border-top: 1px solid var(--border);
+            display: none;
+            gap: 12px;
+        }
+
+        .interaction-panel.active {
+            display: grid;
+        }
+
+        .interaction-panel textarea {
+            width: 100%;
+            min-height: 110px;
+            resize: vertical;
+            border: 1px solid var(--border);
+            background: var(--bg-alt);
+            color: var(--ink);
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 12px;
+            padding: 12px;
+        }
+
+        .interaction-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .interaction-note {
+            font-size: 12px;
+            color: var(--ink-light);
         }
 
         .citation {
@@ -961,6 +1110,14 @@
         <!-- Query -->
         <section class="query-section">
             <div class="query-label">Query</div>
+            <div class="interaction-mode-section">
+                <div class="interaction-mode-label">Mode</div>
+                <div class="interaction-mode-options">
+                    <label><input type="radio" name="interactionMode" value="explore" checked><span>Explore</span></label>
+                    <label><input type="radio" name="interactionMode" value="learn"><span>Learn</span></label>
+                    <label><input type="radio" name="interactionMode" value="quiz"><span>Quiz</span></label>
+                </div>
+            </div>
             <div class="query-row">
                 <input
                     type="text"
@@ -969,7 +1126,7 @@
                     placeholder="What would you like to know about your documents?"
                     autocomplete="off"
                 >
-                <button class="query-btn" id="queryBtn" onclick="startExploration()">
+                <button class="query-btn" id="queryBtn" onclick="startPrimaryAction()">
                     Execute
                 </button>
             </div>
@@ -1015,6 +1172,14 @@
                     <div class="empty-state">
                         <div class="prompt">No results yet</div>
                         <div class="hint">Results with citations will appear here</div>
+                    </div>
+                </div>
+                <div class="interaction-panel" id="interactionPanel">
+                    <div class="interaction-note" id="interactionNote"></div>
+                    <textarea id="interactionAnswer" placeholder="Write your answer here..."></textarea>
+                    <div class="interaction-actions">
+                        <button class="panel-btn primary" id="submitAnswerBtn" onclick="submitInteractionAnswer()">Submit Answer</button>
+                        <button class="panel-btn" id="nextQuestionBtn" onclick="requestNextQuestion()">Next Question</button>
                     </div>
                 </div>
             </section>
@@ -1097,6 +1262,8 @@
         let currentFolder = '.';
         let browsingPath = '.';
         let indexStatus = null;
+        let currentInteractionMode = 'explore';
+        let quizSessionId = null;
 
         // Tool styles
         const toolStyles = {
@@ -1106,6 +1273,9 @@
             read: 'preview',
             grep: 'search',
             glob: 'search',
+            semantic_search: 'search',
+            get_document: 'parse',
+            list_indexed_documents: 'scan',
         };
 
         // Elements
@@ -1126,10 +1296,26 @@
         const currentPathEl = document.getElementById('currentPath');
         const indexingModal = document.getElementById('indexingModal');
         const indexingModalContent = document.getElementById('indexingModalContent');
+        const searchModeSection = document.getElementById('searchModeSection');
+        const interactionPanel = document.getElementById('interactionPanel');
+        const interactionNote = document.getElementById('interactionNote');
+        const interactionAnswer = document.getElementById('interactionAnswer');
+        const submitAnswerBtn = document.getElementById('submitAnswerBtn');
+        const nextQuestionBtn = document.getElementById('nextQuestionBtn');
 
         // Enter key
         queryInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter' && !isRunning) startExploration();
+            if (e.key === 'Enter' && !isRunning) startPrimaryAction();
+        });
+
+        document.querySelectorAll('input[name="interactionMode"]').forEach((radio) => {
+            radio.addEventListener('change', () => {
+                if (radio.checked) {
+                    resetInteractionState();
+                    currentInteractionMode = radio.value;
+                    updateInteractionModeUI();
+                }
+            });
         });
 
         // ========== Index Badge + Status ==========
@@ -1180,6 +1366,40 @@
                     cb.checked = false;
                 }
             }
+        }
+
+        function updateInteractionModeUI() {
+            const exploreMode = currentInteractionMode === 'explore';
+            searchModeSection.style.display = exploreMode ? 'flex' : 'none';
+            if (currentInteractionMode !== 'quiz') {
+                hideInteractionPanel();
+            }
+
+            if (currentInteractionMode === 'learn') {
+                queryInput.placeholder = 'Choose a topic to study from the indexed corpus';
+            } else if (currentInteractionMode === 'quiz') {
+                queryInput.placeholder = 'Choose a topic to be quizzed on from the indexed corpus';
+            } else {
+                queryInput.placeholder = 'What would you like to know about your documents?';
+                hideInteractionPanel();
+            }
+        }
+
+        function resetInteractionState() {
+            quizSessionId = null;
+            interactionAnswer.value = '';
+            hideInteractionPanel();
+        }
+
+        function showInteractionPanel(note) {
+            interactionNote.textContent = note;
+            interactionPanel.classList.add('active');
+        }
+
+        function hideInteractionPanel() {
+            interactionPanel.classList.remove('active');
+            interactionNote.textContent = '';
+            interactionAnswer.value = '';
         }
 
         // ========== Indexing Config Modal ==========
@@ -1380,12 +1600,21 @@
             `;
         }
 
-        // ========== Start Exploration ==========
+        // ========== Primary Action ==========
+
+        async function startPrimaryAction() {
+            if (currentInteractionMode === 'explore') {
+                await startExploration();
+                return;
+            }
+            await startInteraction();
+        }
 
         async function startExploration() {
             const query = queryInput.value.trim();
             if (!query || isRunning) return;
 
+            resetInteractionState();
             if (ws) { ws.close(); ws = null; }
 
             isRunning = true;
@@ -1424,6 +1653,126 @@
                 finish();
             };
             ws.onclose = () => finish();
+        }
+
+        async function startInteraction() {
+            const topic = queryInput.value.trim();
+            if (!topic || isRunning) return;
+
+            if (!(indexStatus && indexStatus.indexed)) {
+                showError('Learn and quiz modes require an indexed folder.');
+                return;
+            }
+
+            if (ws) { ws.close(); ws = null; }
+            resetInteractionState();
+            isRunning = true;
+            queryBtn.disabled = true;
+            progressBar.classList.add('active');
+            statsBar.style.display = 'none';
+            stepCountEl.textContent = 'Mode';
+            stepsList.innerHTML = `<div class="empty-state"><div class="prompt">${currentInteractionMode === 'learn' ? 'Learning mode' : 'Quiz mode'}</div><div class="hint">Using indexed passages from the selected folder</div></div>`;
+            resultContent.innerHTML = '<div class="loading-text">Preparing interaction...</div>';
+            updateStatus(currentInteractionMode === 'learn' ? 'Building guide' : 'Generating question', 'active');
+
+            try {
+                const response = await fetch('/api/interaction/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        folder: currentFolder,
+                        topic,
+                        mode: currentInteractionMode,
+                    }),
+                });
+                const payload = await response.json();
+                if (!response.ok || payload.error) {
+                    throw new Error(payload.error || `Interaction failed (${response.status})`);
+                }
+
+                if (payload.mode === 'learn') {
+                    renderLearningGuide(payload.guide, topic);
+                    updateStatus('Ready to study', '');
+                    finish();
+                    return;
+                }
+
+                quizSessionId = payload.session_id;
+                renderQuizQuestion(payload.question, topic);
+                updateStatus('Quiz ready', '');
+            } catch (e) {
+                showError(e.message);
+            } finally {
+                finish();
+            }
+        }
+
+        function renderLearningGuide(guide, topic) {
+            const keyPoints = (guide.key_points || []).map(item => `<li>${esc(item)}</li>`).join('');
+            const studyQuestions = (guide.study_questions || []).map(item => `<li>${esc(item)}</li>`).join('');
+            const sources = (guide.sources || []).map(item => `<li>${esc(item)}</li>`).join('');
+
+            resultContent.innerHTML = `
+                <div class="learn-card">
+                    <h3>${esc(guide.title || `Study guide: ${topic}`)}</h3>
+                    <div class="learn-block">
+                        <div class="learn-block-title">Overview</div>
+                        <div class="result-text">${esc(guide.overview || '')}</div>
+                    </div>
+                    <div class="learn-block">
+                        <div class="learn-block-title">Key Points</div>
+                        <ul class="learn-list">${keyPoints || '<li>No key points returned.</li>'}</ul>
+                    </div>
+                    <div class="learn-block">
+                        <div class="learn-block-title">Study Questions</div>
+                        <ul class="learn-list">${studyQuestions || '<li>No study questions returned.</li>'}</ul>
+                    </div>
+                    <div class="learn-block">
+                        <div class="learn-block-title">Sources</div>
+                        <ul class="source-list">${sources || '<li>No sources returned.</li>'}</ul>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderQuizQuestion(question, topic) {
+            const sources = (question.sources || []).map(item => `<li>${esc(item)}</li>`).join('');
+            resultContent.innerHTML = `
+                <div class="quiz-card">
+                    <h3>Quiz: ${esc(topic)}</h3>
+                    <div class="quiz-block">
+                        <div class="quiz-block-title">Question</div>
+                        <div class="quiz-question">${esc(question.question || '')}</div>
+                    </div>
+                    <div class="quiz-block">
+                        <div class="quiz-block-title">Hint</div>
+                        <div class="quiz-meta">${esc(question.hint || 'No hint provided.')}</div>
+                    </div>
+                    <div class="quiz-block">
+                        <div class="quiz-block-title">Sources</div>
+                        <ul class="source-list">${sources || '<li>No sources returned.</li>'}</ul>
+                    </div>
+                </div>
+            `;
+            showInteractionPanel('Answer in your own words, then submit to get feedback.');
+            interactionAnswer.value = '';
+            submitAnswerBtn.disabled = false;
+            nextQuestionBtn.disabled = true;
+        }
+
+        function renderQuizFeedback(feedback) {
+            const verdict = feedback.verdict || 'incorrect';
+            resultContent.insertAdjacentHTML('beforeend', `
+                <div class="quiz-feedback ${esc(verdict)}">
+                    <div class="quiz-block-title">Feedback</div>
+                    <div><strong>${esc(verdict.toUpperCase())}</strong> · Score ${esc(String(feedback.score ?? 0))}/100</div>
+                    <div>${esc(feedback.feedback || '')}</div>
+                    <div><strong>Ideal answer:</strong> ${esc(feedback.ideal_answer || '')}</div>
+                </div>
+            `);
+            showInteractionPanel('You can improve your answer and ask for another question when ready.');
+            submitAnswerBtn.disabled = false;
+            nextQuestionBtn.disabled = false;
         }
 
         // Handle message
@@ -1513,12 +1862,74 @@
             updateStatus('Executing', 'active');
         }
 
+        async function submitInteractionAnswer() {
+            if (!quizSessionId || isRunning) return;
+
+            const answer = interactionAnswer.value.trim();
+            if (!answer) return;
+
+            isRunning = true;
+            submitAnswerBtn.disabled = true;
+            nextQuestionBtn.disabled = true;
+            updateStatus('Evaluating answer', 'active');
+
+            try {
+                const response = await fetch('/api/interaction/answer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        session_id: quizSessionId,
+                        answer,
+                    }),
+                });
+                const payload = await response.json();
+                if (!response.ok || payload.error) {
+                    throw new Error(payload.error || `Evaluation failed (${response.status})`);
+                }
+                renderQuizFeedback(payload);
+                updateStatus('Feedback ready', '');
+            } catch (e) {
+                showError(e.message);
+            } finally {
+                isRunning = false;
+            }
+        }
+
+        async function requestNextQuestion() {
+            if (!quizSessionId || isRunning) return;
+
+            isRunning = true;
+            submitAnswerBtn.disabled = true;
+            nextQuestionBtn.disabled = true;
+            updateStatus('Generating question', 'active');
+
+            try {
+                const response = await fetch('/api/interaction/next', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ session_id: quizSessionId }),
+                });
+                const payload = await response.json();
+                if (!response.ok || payload.error) {
+                    throw new Error(payload.error || `Next question failed (${response.status})`);
+                }
+                renderQuizQuestion(payload, queryInput.value.trim());
+                updateStatus('Quiz ready', '');
+            } catch (e) {
+                showError(e.message);
+            } finally {
+                isRunning = false;
+            }
+        }
+
         // Show result
         function showResult(data) {
             if (data.error) {
                 showError(data.error);
                 return;
             }
+
+            hideInteractionPanel();
 
             let text = data.final_result || 'No result';
             text = text.replace(/\[Source:[^\]]+\]/g, m => `<span class="citation">${esc(m)}</span>`);
@@ -1541,6 +1952,7 @@
 
         // Show error
         function showError(msg) {
+            hideInteractionPanel();
             resultContent.innerHTML = `<div class="empty-state"><div class="prompt">Error</div><div class="hint">${esc(msg)}</div></div>`;
             updateStatus('Error', 'error');
         }
@@ -1636,6 +2048,7 @@
             currentFolder = browsingPath;
             currentPathEl.textContent = currentFolder;
             closeFolderPicker();
+            resetInteractionState();
             checkIndexStatus(currentFolder);
         }
 
@@ -1651,6 +2064,7 @@
             } catch (e) {
                 console.error('Failed to get initial folder:', e);
             }
+            updateInteractionModeUI();
             checkIndexStatus(currentFolder);
         })();
     </script>
