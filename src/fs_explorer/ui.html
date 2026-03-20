@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>fs-explorer</title>
+    <title>Domain Tutor</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
@@ -1083,7 +1083,7 @@
         <!-- Masthead -->
         <header class="masthead">
             <div class="title-block">
-                <h1 class="site-title">fs-explorer</h1>
+                <h1 class="site-title">Domain Tutor</h1>
                 <span class="version">v0.1.0</span>
             </div>
             <div class="status-indicator">
@@ -1094,22 +1094,22 @@
 
         <!-- Folder Selector -->
         <section class="folder-section">
-            <div class="query-label">Target Folder</div>
+            <div class="query-label">Target Domain</div>
             <div class="folder-row">
                 <div class="folder-display" id="folderDisplay">
                     <span class="folder-path" id="currentPath">.</span>
                     <span class="index-badge" id="indexBadge" onclick="openIndexingModal()" style="display:none;">
                         <span class="badge-dot" id="badgeDot"></span>
-                        <span id="badgeText">Not Indexed</span>
+                        <span id="badgeText">Knowledge Base Offline</span>
                     </span>
-                    <button class="folder-btn" onclick="openFolderPicker()">Browse</button>
+                    <button class="folder-btn" onclick="openFolderPicker()">Choose Domain</button>
                 </div>
             </div>
         </section>
 
         <!-- Query -->
         <section class="query-section">
-            <div class="query-label">Query</div>
+            <div class="query-label">Prompt</div>
             <div class="interaction-mode-section">
                 <div class="interaction-mode-label">Mode</div>
                 <div class="interaction-mode-options">
@@ -1123,7 +1123,7 @@
                     type="text"
                     class="query-input"
                     id="queryInput"
-                    placeholder="What would you like to know about your documents?"
+                    placeholder="What would you like to understand about this domain?"
                     autocomplete="off"
                 >
                 <button class="query-btn" id="queryBtn" onclick="startPrimaryAction()">
@@ -1150,14 +1150,14 @@
             <!-- Steps -->
             <section class="section">
                 <div class="section-header">
-                    <span class="section-title">Execution Log</span>
+                    <span class="section-title">Session Flow</span>
                     <span class="section-meta" id="stepCount">—</span>
                 </div>
                 <div class="scrollable">
                     <div class="steps-list" id="stepsList">
                         <div class="empty-state">
-                            <div class="prompt">Awaiting query...</div>
-                            <div class="hint">Enter a question to begin document exploration</div>
+                            <div class="prompt">Awaiting prompt...</div>
+                            <div class="hint">Enter a question or learning goal to begin the session</div>
                         </div>
                     </div>
                 </div>
@@ -1166,12 +1166,12 @@
             <!-- Result -->
             <section class="section">
                 <div class="section-header">
-                    <span class="section-title">Response</span>
+                    <span class="section-title">Guidance</span>
                 </div>
                 <div class="result-content scrollable" id="resultContent">
                     <div class="empty-state">
-                        <div class="prompt">No results yet</div>
-                        <div class="hint">Results with citations will appear here</div>
+                        <div class="prompt">No guidance yet</div>
+                        <div class="hint">Answers, learning guides, and quiz feedback will appear here</div>
                     </div>
                 </div>
                 <div class="interaction-panel" id="interactionPanel">
@@ -1215,7 +1215,7 @@
 
         <!-- Footer -->
         <footer class="footer">
-            Powered by Gemini 3 Flash · Documents parsed with Docling
+            Powered by Gemini 3 Flash · Consultant and tutor guidance grounded in your indexed corpus
         </footer>
     </div>
 
@@ -1232,7 +1232,7 @@
     <!-- Folder Picker Modal -->
     <div class="modal-overlay" id="folderModal">
         <div class="modal folder-modal">
-            <div class="modal-title">Select Folder</div>
+            <div class="modal-title">Select Domain</div>
             <div class="folder-nav">
                 <button class="folder-nav-btn" id="folderUpBtn" onclick="navigateUp()">↑ Parent</button>
                 <span class="folder-current" id="folderModalPath">.</span>
@@ -1339,10 +1339,10 @@
 
             if (indexStatus && indexStatus.indexed) {
                 dot.className = 'badge-dot indexed';
-                text.textContent = `Indexed (${indexStatus.document_count} docs)`;
+                text.textContent = `Knowledge Base Ready (${indexStatus.document_count} docs)`;
             } else {
                 dot.className = 'badge-dot';
-                text.textContent = 'Not Indexed';
+                text.textContent = 'Knowledge Base Offline';
             }
         }
 
@@ -1376,11 +1376,11 @@
             }
 
             if (currentInteractionMode === 'learn') {
-                queryInput.placeholder = 'Choose a topic to study from the indexed corpus';
+                queryInput.placeholder = 'Choose a topic to study in this domain';
             } else if (currentInteractionMode === 'quiz') {
-                queryInput.placeholder = 'Choose a topic to be quizzed on from the indexed corpus';
+                queryInput.placeholder = 'Choose a topic for practice questions in this domain';
             } else {
-                queryInput.placeholder = 'What would you like to know about your documents?';
+                queryInput.placeholder = 'What would you like to understand about this domain?';
                 hideInteractionPanel();
             }
         }
@@ -1418,10 +1418,10 @@
             const statusLine = isIndexed
                 ? `Currently indexed: <strong>${indexStatus.document_count}</strong> documents` +
                   (indexStatus.schema_name ? ` &middot; Schema: ${esc(indexStatus.schema_name)}` : '')
-                : 'No index found for this folder.';
+                : 'No knowledge base found for this domain.';
 
             indexingModalContent.innerHTML = `
-                <div class="modal-title">${isIndexed ? 'Re-index Folder' : 'Index Folder'}</div>
+                <div class="modal-title">${isIndexed ? 'Refresh Knowledge Base' : 'Build Knowledge Base'}</div>
                 <div style="font-size:12px;color:var(--ink-light);margin-bottom:20px;">${statusLine}</div>
 
                 <div class="modal-section">
@@ -1660,7 +1660,7 @@
             if (!topic || isRunning) return;
 
             if (!(indexStatus && indexStatus.indexed)) {
-                showError('Learn and quiz modes require an indexed folder.');
+                showError('Learn and quiz modes require an indexed domain knowledge base.');
                 return;
             }
 
@@ -1671,7 +1671,7 @@
             progressBar.classList.add('active');
             statsBar.style.display = 'none';
             stepCountEl.textContent = 'Mode';
-            stepsList.innerHTML = `<div class="empty-state"><div class="prompt">${currentInteractionMode === 'learn' ? 'Learning mode' : 'Quiz mode'}</div><div class="hint">Using indexed passages from the selected folder</div></div>`;
+            stepsList.innerHTML = `<div class="empty-state"><div class="prompt">${currentInteractionMode === 'learn' ? 'Learning mode' : 'Quiz mode'}</div><div class="hint">Using indexed passages from the selected domain</div></div>`;
             resultContent.innerHTML = '<div class="loading-text">Preparing interaction...</div>';
             updateStatus(currentInteractionMode === 'learn' ? 'Building guide' : 'Generating question', 'active');
 
@@ -2014,8 +2014,8 @@
 
                 if (data.folders.length === 0) {
                     folderList.innerHTML = `
-                        <div class="folder-empty">No subfolders</div>
-                        <div class="folder-info" style="text-align:center">${data.files_count} file(s) in this folder</div>
+                        <div class="folder-empty">No subdomains</div>
+                        <div class="folder-info" style="text-align:center">${data.files_count} file(s) in this domain</div>
                     `;
                 } else {
                     folderList.innerHTML = data.folders.map(name => `
@@ -2024,7 +2024,7 @@
                             <span class="folder-name">${esc(name)}</span>
                         </div>
                     `).join('');
-                    folderList.innerHTML += `<div class="folder-info">${data.files_count} file(s) in this folder</div>`;
+                    folderList.innerHTML += `<div class="folder-info">${data.files_count} file(s) in this domain</div>`;
                 }
             } catch (e) {
                 folderList.innerHTML = `<div class="folder-empty">Error: ${esc(e.message)}</div>`;
